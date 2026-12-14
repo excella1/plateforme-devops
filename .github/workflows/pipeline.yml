@@ -5,6 +5,7 @@ on:
       - main
     paths:
       - "app/**"
+      - ".github/workflows/**"
 permissions:
   contents: write
   packages: write
@@ -24,14 +25,17 @@ jobs:
         run: |
           echo "TAG=${GITHUB_SHA::8}" >> $GITHUB_ENV
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> $GITHUB_ENV
-      - name: Construit et pousse l'image
-        uses: docker/build-push-action@v6
+      - name: Construit l'image
+        run: docker build --build-arg VERSION=$TAG -t $IMAGE:$TAG app
+      - name: Scanne l'image (bloquant)
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
-          context: app
-          push: true
-          tags: ${{ env.IMAGE }}:${{ env.TAG }}
-          build-args: |
-            VERSION=${{ env.TAG }}
+          image-ref: ${{ env.IMAGE }}:${{ env.TAG }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Pousse l'image
+        run: docker push $IMAGE:$TAG
       - name: Écrit le tag dans l'overlay dev et pousse
         run: |
           cd deploy/overlays/dev
